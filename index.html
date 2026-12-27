@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حساباتي</title>
+<meta name="theme-color" content="#0f6b50">
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="دفتر حسابات عربي لشغل الدفع عند الاستلام. تسجل فيه المشحون والتحصيلات والمرتجع والمصاريف، ويحسب المكسب الشهري والأسبوعي وسقف الصرف اليومي.">
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#17201c;--mut:#66706a;--line:#dde1dc;--acc:#0f6b50;--on:#fff;--bad:#b23a2b}
+@media(prefers-color-scheme:dark){:root{--bg:#111513;--card:#1a201d;--ink:#e8ede9;--mut:#98a39d;--line:#2c3531;--acc:#4cc29b;--on:#08201a;--bad:#ff8a78}}
+:root[data-theme=dark]{--bg:#111513;--card:#1a201d;--ink:#e8ede9;--mut:#98a39d;--line:#2c3531;--acc:#4cc29b;--on:#08201a;--bad:#ff8a78}
+:root[data-theme=light]{--bg:#f4f5f2;--card:#fff;--ink:#17201c;--mut:#66706a;--line:#dde1dc;--acc:#0f6b50;--on:#fff;--bad:#b23a2b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Segoe UI",Tahoma,sans-serif}
+main{max-width:560px;margin:auto;padding:16px 14px 90px}h1{font-size:22px;margin:0 0 10px}h2{font-size:16px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.big{font-size:30px;font-weight:700;color:var(--acc)}.neg{color:var(--bad)}.mut{color:var(--mut);font-size:13px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}
+label{display:block;font-size:14px;margin:10px 0 4px}
+input,select,button{font:inherit;color:inherit;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:10px;width:100%}
+button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border:0;font-weight:700;margin-top:14px}
+.del{width:auto;padding:2px 10px;font-size:13px}
+nav{position:fixed;bottom:0;inset-inline:0;background:var(--card);border-top:1px solid var(--line);display:flex;gap:4px;padding:8px}
+nav button{border:0;font-size:14px}nav button.on{background:var(--acc);color:var(--on)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>حساباتي</h1>
+<form id="login" class="card" hidden>
+  <h2>ادخل بحساب الأدمن بتاع الـ CRM</h2>
+  <label for="email">الإيميل</label><input id="email" type="email" required autocomplete="username">
+  <label for="pw">الباسورد</label><input id="pw" type="password" required autocomplete="current-password">
+  <button class="pri">دخول</button><div class="mut" id="loginMsg" role="status"></div>
+</form>
+<div id="status" class="card mut">بيحمّل بياناتك…</div>
+
+<section id="v-home">
+  <div class="card"><div class="mut">تقدر تصرف في اليوم لحد</div><div class="big" id="cap">—</div><div class="mut" id="capNote"></div></div>
+  <div class="card">
+    <label for="month" style="margin-top:0">الشهر</label><input type="month" id="month">
+    <div class="mut" style="margin-top:10px">المكسب المتوقع من شغل الشهر</div><div class="big" id="profit">—</div>
+    <div id="monthRows"></div>
+  </div>
+  <div class="card"><h2>الوضع الكلي</h2><div id="allRows"></div></div>
+</section>
+
+<section id="v-add" hidden>
+  <form id="addForm" class="card">
+    <label for="type" style="margin-top:0">بتسجل إيه؟</label>
+    <select id="type"><option value="adspend">صرف ميتا (فترة)</option><option value="metapay">سداد لميتا</option><option value="ship">أوردرات خرجت (فترة)</option><option value="expense">مصروف تاني</option><option value="pay">تحويل من شركة الشحن</option><option value="ret">مرتجع</option></select>
+    <div data-for="expense metapay pay ret"><label for="date">التاريخ</label><input type="date" id="date"></div>
+    <div data-for="adspend ship"><label for="from">من يوم</label><input type="date" id="from"><label for="to">لحد يوم</label><input type="date" id="to"></div>
+    <div data-for="expense"><label for="cat">نوع المصروف</label><select id="cat"><option>إعلانات تانية</option><option>كول سنتر</option><option>موديريشن</option><option>اشتراكات</option><option>تاني</option></select></div>
+    <div data-for="expense pay adspend metapay"><label for="amount">المبلغ (جنيه)</label><input id="amount" type="number" inputmode="decimal" min="0" step="any"></div>
+    <div data-for="ship pay ret"><label for="count" id="countLbl">عدد الأوردرات</label><input id="count" type="number" inputmode="numeric" min="0" step="1"></div>
+    <button class="pri" id="save" disabled>حفظ</button><div class="mut" id="msg" role="status"></div>
+  </form>
+</section>
+
+<section id="v-weeks" hidden>
+  <p class="mut">كل أسبوع دفعة. المتسلم والمرتجع بيتوزعوا على الأقدم الأول، فده تقريب.</p>
+  <div id="weeks"></div>
+</section>
+
+<section id="v-log" hidden>
+  <div class="card"><div id="log"></div></div>
+  <button id="logout" style="margin-bottom:10px">تسجيل خروج</button>
+  <button id="copy">انسخ نسخة احتياطية</button><div class="mut" id="copyMsg"></div>
+</section>
+
+<section id="v-set" hidden>
+  <form id="setForm" class="card">
+    <label for="s_y" style="margin-top:0">مكسبك في الأوردر المتسلم (y)</label><input id="s_y" type="number" step="any" min="0">
+    <div class="mut">زي ما بيوصلك من شركة الشحن، قبل الإعلانات والمصاريف.</div>
+    <label for="s_fee">خصم المرتجع الواحد (لو مش مخصوم من التحويل، وإلا صفر)</label><input id="s_fee" type="number" step="any" min="0">
+    <label for="s_rate">نسبة التسليم التقديرية ٪</label><input id="s_rate" type="number" min="1" max="100" step="any">
+    <label for="s_open">الفلوس المتاحة للشغل</label><input id="s_open" type="number" step="any">
+    <label for="s_from">محسوبة في بداية يوم</label><input id="s_from" type="date">
+    <label for="s_debt">مديونية ميتا قبل أول تسجيل</label><input id="s_debt" type="number" step="any" min="0">
+    <label for="s_res">مبلغ تحجزه للاشتراكات القريبة</label><input id="s_res" type="number" step="any" min="0">
+    <label for="s_days">قسّم السيولة على كام يوم؟</label><input id="s_days" type="number" min="1" step="1" placeholder="21">
+    <button class="pri" id="saveSet" disabled>حفظ الإعدادات</button><div class="mut" id="setMsg" role="status"></div>
+  </form>
+</section>
+</main>
+<nav>
+  <button data-v="home" class="on">الملخص</button><button data-v="add">سجّل</button><button data-v="weeks">الدفعات</button><button data-v="log">السجل</button><button data-v="set">الإعدادات</button>
+</nav>
+<script>
+const $=id=>document.getElementById(id);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const num=v=>Number(v)||0;
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+let items=[],set={},col=null,view='home',ready=false;
+const KEY='hesabaty-v1';
+
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function rows(box,list){box.replaceChildren(...list.map(([a,b,neg])=>{const r=el('div',null,'row');r.append(el('span',a),el('b',b,neg?'neg':''));return r}))}
+
+function rate(){
+  const d=sum(items,'pay','count'),r=sum(items,'ret','count');
+  if(r>0&&d+r>=20)return{v:d/(d+r),real:true};
+  return set.rate?{v:set.rate/100,real:false}:null;
+}
+function sum(list,type,f){return list.reduce((s,x)=>x.type===type?s+num(x[f]):s,0)}
+function expected(shipped,exp){const r=rate();if(!set.y||!r)return null;return shipped*r.v*set.y-shipped*(1-r.v)*num(set.fee)-exp}
+
+// توزيع تسجيل الفترة بالتساوي على أيامها
+function spread(x){
+  if(!x.from)return[x];
+  const days=[],end=new Date(x.to+'T12:00');
+  for(let d=new Date(x.from+'T12:00');d<=end;d.setDate(d.getDate()+1))days.push(iso(d));
+  return days.map(date=>({...x,date,amount:num(x.amount)/days.length,count:num(x.count)/days.length}));
+}
+const COST=['expense','adspend'];
+const total=(list,types,f)=>types.reduce((s,t)=>s+sum(list,t,f),0);
+function weekStart(s){const d=new Date(s+'T12:00');d.setDate(d.getDate()-((d.getDay()+1)%7));return iso(d)}
+
+function render(){
+  const r=rate(),m=$('month').value;
+  const daily=items.flatMap(spread);
+  const inM=daily.filter(x=>x.date.startsWith(m));
+  const shipped=sum(inM,'ship','count'),exp=total(inM,COST,'amount'),paid=sum(inM,'pay','amount');
+  const out=total(inM,['expense','metapay'],'amount');
+  const debt=num(set.debt)+sum(items,'adspend','amount')-sum(items,'metapay','amount');
+  const p=expected(shipped,exp);
+  $('profit').textContent=p==null?'—':fmt(p);
+  $('profit').className='big'+(p<0?' neg':'');
+  const cats={};inM.filter(x=>COST.includes(x.type)).forEach(x=>{const k=x.cat||'إعلانات ميتا';cats[k]=(cats[k]||0)+num(x.amount)});
+  rows($('monthRows'),[
+    ['اتشحن',fmt(shipped)+' أوردر'],
+    ['المصاريف',fmt(exp)],
+    ...Object.entries(cats).map(([k,v])=>['— '+k,fmt(v)]),
+    ['توريد الشحن اللي وصل',fmt(paid)],
+    ['اتدفع فعلاً (مصاريف + سداد ميتا)',fmt(out)],
+    ['الفرق النقدي (وارد − مدفوع)',fmt(paid-out),paid<out]
+  ]);
+  const S=sum(items,'ship','count'),D=sum(items,'pay','count'),R=sum(items,'ret','count');
+  const pend=Math.max(0,S-D-R);
+  rows($('allRows'),[
+    ['مديونية ميتا',fmt(debt),debt>0],
+    ['معلق عند الشحن',fmt(pend)+' أوردر'],
+    ['فلوس متوقعة من المعلق',set.y&&r?fmt(pend*r.v*set.y):'—'],
+    ['نسبة التسليم',r?Math.round(r.v*100)+'٪ '+(r.real?'(من تسجيلك)':'(تقديرية)'):'—']
+  ]);
+  if(set.open===undefined||set.open===''||!set.from){
+    $('cap').textContent='—';$('capNote').textContent='اكتب الفلوس المتاحة وتاريخها في الإعدادات.';
+  }else{
+    const since=daily.filter(x=>x.date>=set.from);
+    const cash=num(set.open)+sum(since,'pay','amount')-total(since,['expense','metapay'],'amount');
+    const days=num(set.days)||21,cap=Math.max(0,cash-num(set.res)-Math.max(0,debt))/days;
+    $('cap').textContent=fmt(cap);
+    $('capNote').textContent='السيولة الحالية '+fmt(cash)+'، محجوز منها '+fmt(num(set.res))+'، ومديونية ميتا '+fmt(debt)+'، والباقي مقسوم على '+days+' يوم.';
+  }
+  if(!set.y||!r)$('capNote').textContent+=' لحساب المكسب: اكتب y ونسبة التسليم في الإعدادات.';
+  renderWeeks();renderLog();
+}
+
+function renderWeeks(){
+  const w={};
+  items.flatMap(spread).forEach(x=>{const k=weekStart(x.date);w[k]=w[k]||{ship:0,exp:0,d:0,r:0};if(x.type==='ship')w[k].ship+=num(x.count);if(COST.includes(x.type))w[k].exp+=num(x.amount)});
+  const keys=Object.keys(w).sort();
+  let D=sum(items,'pay','count'),R=sum(items,'ret','count');
+  keys.forEach(k=>{const b=w[k];b.d=Math.min(D,b.ship);D-=b.d;b.r=Math.min(R,b.ship-b.d);R-=b.r});
+  const r=rate();
+  const cards=keys.reverse().map(k=>{
+    const b=w[k],open=b.ship-b.d-b.r,c=el('div',null,'card'),list=el('div');
+    let p=null;
+    if(set.y&&(r||!open))p=(b.d+open*(r?r.v:0))*set.y-(b.r+open*(r?1-r.v:0))*num(set.fee)-b.exp;
+    rows(list,[['اتشحن',fmt(b.ship)],['اتسلم',fmt(b.d)],['مرتجع',fmt(b.r)],['معلق',fmt(open)],['المصاريف',fmt(b.exp)],
+      [open?'مكسب متوقع':'مكسب الدفعة',p==null?'—':fmt(p),p<0]]);
+    c.append(el('h2','أسبوع يبدأ '+k),list);return c;
+  });
+  $('weeks').replaceChildren(...(cards.length?cards:[el('p','لسه مفيش تسجيلات.','mut')]));
+}
+
+const NAMES={expense:'مصروف',adspend:'صرف ميتا',metapay:'سداد ميتا',ship:'شحن',pay:'تحويل',ret:'مرتجع'};
+function describe(x){
+  if(x.type==='expense')return x.cat+': '+fmt(x.amount);
+  if(x.type==='pay'){const diff=set.y?num(x.amount)-num(x.count)*set.y:0;
+    return 'تحويل: '+fmt(x.amount)+' عن '+fmt(x.count)+(Math.abs(diff)>=1?' (فرق '+fmt(diff)+')':'')}
+  if(x.type==='adspend'||x.type==='metapay')return NAMES[x.type]+': '+fmt(x.amount);
+  return NAMES[x.type]+': '+fmt(x.count)+' أوردر';
+}
+function renderLog(){
+  const list=[...items].sort((a,b)=>(b.date||b.to).localeCompare(a.date||a.to)).map(x=>{
+    const r=el('div',null,'row'),t=el('div'),b=el('button','مسح','del');
+    t.append(el('div',describe(x)),el('div',x.from?'من '+x.from+' لحد '+x.to:x.date,'mut'));
+    let armed=false;
+    b.onclick=async()=>{if(!armed){armed=true;b.textContent='تأكيد المسح؟';setTimeout(()=>{armed=false;b.textContent='مسح'},4000);return}
+      try{await remove(x.id)}catch(e){b.textContent='معرفتش أمسح'}};
+    r.append(t,b);return r;
+  });
+  $('log').replaceChildren(...(list.length?list:[el('p','لسه مفيش تسجيلات.','mut')]));
+}
+
+const SB_URL='https://iaazxlitrnvijamyvwvy.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlhYXp4bGl0cm52aWphbXl2d3Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg0NDQwNDIsImV4cCI6MjA5NDAyMDA0Mn0.FY7NTmfPsMkBY2KXOV56eBq9HWpoOpIfXtw-YAPrxo4';
+let token=localStorage.getItem('hesab_t')||'';
+async function api(path,opts={}){
+  const res=await fetch(SB_URL+'/rest/v1/'+path,{...opts,headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'x-session-token':token,'Content-Type':'application/json',...opts.headers}});
+  if(!res.ok)throw new Error(res.status);
+  const t=await res.text();return t?JSON.parse(t):null;
+}
+const upsert=(id,data)=>api('hesab_entries?on_conflict=user_id,id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify({id,data,updated_at:new Date().toISOString()})});
+async function add(x){await upsert(x.id,x);items.push(x);render()}
+async function remove(id){await api('hesab_entries?id=eq.'+encodeURIComponent(id),{method:'DELETE'});items=items.filter(x=>x.id!==id);render()}
+async function saveSettings(s){await upsert('settings',s);set=s;render()}
+
+const SF=['y','fee','rate','open','from','debt','res','days'];
+let dirty=false;
+function fillSettings(){if(!dirty)SF.forEach(k=>$('s_'+k).value=set[k]??'')}
+$('setForm').addEventListener('input',()=>dirty=true);
+$('setForm').onsubmit=async e=>{
+  e.preventDefault();if(!ready)return;
+  const s={};SF.forEach(k=>{const v=$('s_'+k).value;s[k]=v===''?'':k==='from'?v:Number(v)});
+  if(s.open!==''&&!s.from)s.from=$('s_from').value=iso(new Date());
+  try{await saveSettings(s);dirty=false;$('setMsg').textContent='اتحفظ.'}catch(err){$('setMsg').textContent='معرفتش أحفظ، جرّب تاني.'}
+};
+
+function fields(){
+  const t=$('type').value;
+  document.querySelectorAll('[data-for]').forEach(d=>{const on=d.dataset.for.split(' ').includes(t);d.hidden=!on;d.querySelectorAll('input').forEach(i=>i.required=on)});
+  $('countLbl').textContent=t==='pay'?'عدد الأوردرات المتسلمة':'عدد الأوردرات';
+}
+$('type').onchange=fields;
+$('addForm').onsubmit=async e=>{
+  e.preventDefault();if(!ready)return;
+  const t=$('type').value,x={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),type:t};
+  if(t==='adspend'||t==='ship'){
+    x.from=$('from').value;x.to=$('to').value;
+    if(x.to<x.from){$('msg').textContent='تاريخ النهاية قبل البداية.';return}
+  }else x.date=$('date').value;
+  if(t==='adspend'||t==='metapay')x.amount=num($('amount').value);
+  if(t==='expense'){x.cat=$('cat').value;x.amount=num($('amount').value)}
+  if(t==='pay'){x.amount=num($('amount').value);x.count=num($('count').value)}
+  if(t==='ship'||t==='ret')x.count=num($('count').value);
+  $('save').disabled=true;
+  try{await add(x);$('amount').value=$('count').value='';$('msg').textContent='اتسجل ✓ '+describe(x)}
+  catch(err){$('msg').textContent='معرفتش أحفظ، جرّب تاني.'}
+  $('save').disabled=false;
+};
+
+function show(v){view=v;['home','add','weeks','log','set'].forEach(n=>$('v-'+n).hidden=n!==v);
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));scrollTo(0,0)}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+$('month').onchange=render;
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify({items,set}));$('copyMsg').textContent='اتنسخ. الصقه في أي مكان آمن.'}catch(e){$('copyMsg').textContent='النسخ مش متاح هنا.'}};
+
+$('date').value=$('from').value=$('to').value=iso(new Date());$('month').value=$('date').value.slice(0,7);fields();
+
+function status(t){$('status').hidden=!t;$('status').textContent=t||''}
+function screen(logged){$('login').hidden=logged;document.querySelector('nav').hidden=!logged;
+  if(logged)show(view);else['home','add','weeks','log','set'].forEach(n=>$('v-'+n).hidden=true)}
+async function start(){
+  if(!token){status('');return screen(false)}
+  screen(true);status('بيحمّل بياناتك…');ready=false;$('save').disabled=$('saveSet').disabled=true;
+  try{
+    const me=await api('rpc/app_me',{method:'POST',body:'{}'});
+    if(!me||me.role!=='admin'){token='';localStorage.removeItem('hesab_t');status('');return screen(false)}
+    let all=[];for(let o=0;;o+=1000){const page=await api('hesab_entries?select=id,data&order=id&limit=1000&offset='+o);all=all.concat(page);if(page.length<1000)break}
+    items=all.filter(r=>r.id!=='settings').map(r=>r.data);
+    set=(all.find(r=>r.id==='settings')||{}).data||{};
+    ready=true;$('save').disabled=$('saveSet').disabled=false;status('');fillSettings();render();
+  }catch(e){status('مش قادر أوصل للداتا بيز. اتأكد من النت واقفل وافتح تاني.')}
+}
+$('login').onsubmit=async e=>{
+  e.preventDefault();$('loginMsg').textContent='…';
+  try{
+    const r=await api('rpc/app_login',{method:'POST',body:JSON.stringify({p_email:$('email').value.trim(),p_password:$('pw').value})});
+    if(!r)return $('loginMsg').textContent='الإيميل أو الباسورد غلط.';
+    if(r.user.role!=='admin')return $('loginMsg').textContent='الحساب ده مش أدمن.';
+    token=r.token;localStorage.setItem('hesab_t',token);$('pw').value=$('loginMsg').textContent='';start();
+  }catch(err){$('loginMsg').textContent='معرفتش أدخل. جرّب بعد شوية.'}
+};
+$('logout').onclick=()=>{token='';localStorage.removeItem('hesab_t');items=[];set={};dirty=false;screen(false)};
+start();
+</script>
+</body>
+</html>
